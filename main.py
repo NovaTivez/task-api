@@ -1,6 +1,7 @@
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
+from typing import Optional
 
 app = FastAPI()
 
@@ -13,7 +14,12 @@ tasks = [
 
 
 class TaskCreate(BaseModel):
-    title: str
+    title: Optional[str] = None
+
+
+class TaskUpdate(BaseModel):
+    title: Optional[str] = None
+    done: Optional[bool] = None
 
 
 @app.get("/")
@@ -47,23 +53,75 @@ def get_task(task_id: int):
     )
 
 
-@app.post("/tasks", status_code=201)
+@app.post("/tasks")
 def create_task(task_data: TaskCreate):
-
-    title = task_data.title.strip()
-
-    if not title:
+    if task_data.title is None or not task_data.title.strip():
         return JSONResponse(
             status_code=400,
-            content={"error": "Title cannot be empty"}
+            content={"error": "Title is required and cannot be empty"}
         )
 
     new_task = {
         "id": max(task["id"] for task in tasks) + 1 if tasks else 1,
-        "title": title,
+        "title": task_data.title.strip(),
         "done": False
     }
 
     tasks.append(new_task)
 
-    return new_task
+    return JSONResponse(
+        status_code=201,
+        content=new_task
+    )
+
+
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, task_data: TaskUpdate):
+    task = next(
+        (task for task in tasks if task["id"] == task_id),
+        None
+    )
+
+    if task is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Task {task_id} not found"}
+        )
+
+    if task_data.title is None and task_data.done is None:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Provide title and/or done"}
+        )
+
+    if task_data.title is not None:
+        if not task_data.title.strip():
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Title cannot be empty"}
+            )
+
+        task["title"] = task_data.title.strip()
+
+    if task_data.done is not None:
+        task["done"] = task_data.done
+
+    return task
+
+
+@app.delete("/tasks/{task_id}")
+def delete_task(task_id: int):
+    task = next(
+        (task for task in tasks if task["id"] == task_id),
+        None
+    )
+
+    if task is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Task {task_id} not found"}
+        )
+
+    tasks.remove(task)
+
+    return Response(status_code=204)
